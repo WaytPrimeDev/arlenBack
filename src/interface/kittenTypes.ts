@@ -23,33 +23,43 @@ interface ImagesKitten {
 }
 
 type Price = {
-  breeding: string;
-  pet: string;
+  breeding: string | null;
+  pet: string | null;
 };
 
+/**
+ * Данные котёнка на создание — ровно то, что принимает createKittenSchema.
+ * status и images сюда не входят: статус ставит схема (offline) либо привязка
+ * к семье, а фото собирает сервис из загруженных файлов. Клиент задать их
+ * не может — до валидации они уходили в модель вместе с остальным телом.
+ */
 export interface KittenDataDto {
   nameUa: string;
   nameEn: string;
+  // Прислали свой слаг — берём его, иначе бек соберёт из nameEn
+  slug?: string;
   color: string;
   birthDay: Date;
-  // userId: string;
-  status: KittenStatus;
   breed: string;
   parentId: Parent;
   sex: Sex;
   price: Price;
-
-  images: ImagesKitten[];
+  // id ролика YouTube ("dQw4w9WgXcQ") либо null — видео нет
+  videoId?: string | null;
 }
 
 export interface KittenResponseDto extends KittenDataDto {
   id: string;
+  status: KittenStatus;
+  images: ImagesKitten[];
 }
 
 export interface ParentDataDto {
-  name: string;
+  nameUa: string;
+  nameEn: string;
+  slug?: string;
   color: string;
-  birthDay: Date;
+  breed: string;
   sex: Sex;
   kittens?: string[];
 }

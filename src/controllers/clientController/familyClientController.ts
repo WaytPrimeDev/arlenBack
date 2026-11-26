@@ -8,7 +8,7 @@ export const getFamiliesClientController = async (
   res: Response,
 ): Promise<void> => {
   // 1. Достаем параметры пагинации из query-параметров
-  const { page = 1, perPage = 20 } = parsePaginationParams(
+  const { page, perPage } = parsePaginationParams(
     req.query.page as string,
     req.query.perPage as string,
   );

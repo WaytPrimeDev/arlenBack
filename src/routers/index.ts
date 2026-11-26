@@ -7,6 +7,7 @@ import { tgRoute } from "./tgbot";
 import { familyClientRoutes } from "./clientRoutes/familyRoutes";
 import { filterClientRoutes } from "./clientRoutes/filterRoutes";
 import { catsClientRoutes } from "./clientRoutes/catsRoutes";
+import { breedClientRoutes } from "./clientRoutes/breedRoutes";
 
 export const router = Router();
 
@@ -22,3 +23,4 @@ router.use("/tgbot", tgRoute);
 router.use("/api/families", familyClientRoutes);
 router.use("/api/filters", filterClientRoutes);
 router.use("/api/cats", catsClientRoutes);
+router.use("/api/breeds", breedClientRoutes);

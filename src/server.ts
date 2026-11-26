@@ -9,6 +9,11 @@ import { errorHandler } from "./middlewares/errorHandler";
 
 export const startServer = () => {
   const server = express();
+
+  // За прокси (App Engine) req.ip без этого — адрес прокси, а не клиента,
+  // и в сессии писался он же
+  server.set("trust proxy", true);
+
   server.use(express.json());
   server.use(
     cors({

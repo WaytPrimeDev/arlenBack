@@ -2,8 +2,10 @@ import { Request, Response } from "express";
 import { parsePaginationParams } from "../../utils/parseParams/pagePaginationParams";
 import {
   getKittenByIdClientService,
+  getKittenBySlugClientService,
   getKittensClientService,
   getParentByIdClientService,
+  getParentBySlugClientService,
   getParentClientService,
 } from "../../services/clientServices/сatsClientServices";
 
@@ -12,7 +14,7 @@ export const getParentsClientController = async (
   res: Response,
 ): Promise<void> => {
   // 1. Получаем параметры из query (иначе req оставался неиспользованным)
-  const { page = 1, perPage = 20 } = parsePaginationParams(
+  const { page, perPage } = parsePaginationParams(
     req.query.page as string,
     req.query.perPage as string,
   );
@@ -59,7 +61,7 @@ export const getKittensClientController = async (
   res: Response,
 ) => {
   // 1. Извлекаем пагинацию
-  const { page = 1, perPage = 20 } = parsePaginationParams(
+  const { page, perPage } = parsePaginationParams(
     req.query.page as string,
     req.query.perPage as string,
   );
@@ -80,5 +82,31 @@ export const getKittensClientController = async (
     message: "Successfully retrieved kittens",
     data: items,
     pagination,
+  });
+};
+
+export const getKittenBySlugClientController = async (
+  req: Request,
+  res: Response,
+) => {
+  const { slug } = req.params as { slug: string };
+  const kitten = await getKittenBySlugClientService(slug);
+
+  res.json({
+    message: "get kitten by slug",
+    data: kitten,
+  });
+};
+
+export const getParentBySlugClientController = async (
+  req: Request,
+  res: Response,
+) => {
+  const { slug } = req.params as { slug: string };
+  const parent = await getParentBySlugClientService(slug);
+
+  res.json({
+    message: "get parent by slug",
+    data: parent,
   });
 };

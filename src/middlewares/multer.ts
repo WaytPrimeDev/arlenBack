@@ -1,4 +1,5 @@
 import multer from "multer";
+import createHttpError from "http-errors";
 import crypto from "crypto";
 import path from "path";
 import { TEMP_UPLOAD_DIR } from "../constant/index";
@@ -41,7 +42,9 @@ export const upload = multer({
     if (isMimeAllowed && isExtAllowed) {
       cb(null, true);
     } else {
-      cb(new Error("Only image files are allowed"));
+      // Отказ фильтра — ошибка клиента: обычный Error errorHandler
+      // отдавал бы как 500
+      cb(createHttpError(400, "Only image files are allowed"));
     }
   },
 });

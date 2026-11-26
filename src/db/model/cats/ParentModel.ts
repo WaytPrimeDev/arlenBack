@@ -16,10 +16,18 @@ const ParentSchema = new Schema(
   {
     nameUa: { type: String, required: true },
     nameEn: { type: String, required: true },
-    color: { type: String, required: true },
+    // Человекочитаемый адрес для страницы на клиенте
+    slug: {
+      type: String,
+      required: true,
+      unique: true,
+      lowercase: true,
+      trim: true,
+    },
+    color: { type: Schema.Types.ObjectId, ref: "Color", required: true },
     familyId: [{ type: Schema.Types.ObjectId, ref: "Family", default: null }],
     // title: { type: String, required: true },
-    breed: { type: String, required: true },
+    breed: { type: Schema.Types.ObjectId, ref: "Breed", required: true },
     // userId: { type: Schema.Types.ObjectId, ref: "User", required: true },
     sex: { type: String, enum: Object.values(Sex), required: true },
     Kittens: [{ type: Schema.Types.ObjectId, ref: "Kitten", default: null }],

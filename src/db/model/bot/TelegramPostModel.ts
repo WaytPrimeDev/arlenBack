@@ -4,6 +4,11 @@ const telegramPostSchema = new Schema(
   {
     kittenId: { type: Schema.Types.ObjectId, ref: "Kitten", required: true },
     messageId: { type: Number, required: true },
+
+    // ID всех сообщений альбома. sendMediaGroup создаёт отдельное сообщение на
+    // каждое фото, а messageId — только первое: без полного списка удаление
+    // поста оставило бы в канале остальные фотографии.
+    messageIds: { type: [Number], default: [] },
     chatId: { type: String, required: true },
 
     // Подпись поста в том виде, в каком она ушла при публикации. Bot API не даёт

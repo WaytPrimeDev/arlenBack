@@ -1,5 +1,10 @@
 import { z } from "zod";
-import "dotenv/config";
+import { config as loadEnvFile } from "dotenv";
+
+// override: true — значения из .env главнее того, что уже лежит в окружении
+// процесса. Без него переменная, однажды выставленная в терминале, молча
+// перебивает файл, и приложение уходит в чужой канал/базу
+loadEnvFile({ override: true });
 
 const envSchema = z.object({
   PORT: z.string().default("3000"),

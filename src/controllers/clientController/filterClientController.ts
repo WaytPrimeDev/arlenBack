@@ -1,4 +1,6 @@
 import {
+  getAllBreedsClientService,
+  getBreedBySlugClientService,
   getBreedClientService,
   getColorsClientService,
 } from "../../services/clientServices/filterClientServices";
@@ -20,4 +22,23 @@ export const getBreedsClientController = async (
   const breeds = await getBreedClientService();
 
   res.json({ status: 200, breeds });
+};
+
+export const getAllBreedsClientController = async (
+  _req: Request,
+  res: Response,
+) => {
+  const breeds = await getAllBreedsClientService();
+
+  res.json({ status: 200, breeds });
+};
+
+export const getBreedBySlugClientController = async (
+  req: Request,
+  res: Response,
+) => {
+  const { slug } = req.params as { slug: string };
+  const breed = await getBreedBySlugClientService(slug);
+
+  res.json({ status: 200, breed });
 };

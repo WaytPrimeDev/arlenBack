@@ -6,6 +6,9 @@ export const initMongoDB = async () => {
     await mongoose.connect(env.MONGODB_STRING);
     console.log(`Mongo connection successfully established!`);
   } catch (error) {
-    console.log(`error connect mongoDB, ${error}`);
+    // Без базы API только отдаёт 500 на каждый запрос, но снаружи выглядит
+    // живым — поэтому не поднимаемся вовсе: так сбой видно сразу в логе старта
+    console.error("Mongo connection failed, shutting down:", error);
+    process.exit(1);
   }
 };

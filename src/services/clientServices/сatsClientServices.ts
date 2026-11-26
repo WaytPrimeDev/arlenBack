@@ -1,16 +1,36 @@
 import createHttpError from "http-errors";
+import { Types } from "mongoose";
 import { KittenModel } from "../../db/model/cats/KittenModel";
 import { ParentModel } from "../../db/model/cats/ParentModel";
-import { BreedModel } from "../../db/model/filters/BreedModel";
-import { ColorModel } from "../../db/model/filters/ColorModel";
+import {
+  assertColorExists,
+  FILTER_POPULATE,
+  filterLookupStages,
+  resolveBreedId,
+} from "../../utils/filterRefs";
+import {
+  familyJoinStages,
+  hasAnyExistingFamily,
+  hasExistingFamily,
+  KITTEN_HAS_FAMILY,
+} from "../../utils/familyGate";
 
-export const getParentClientService = async (page: number, perPage: number) => {
+export const getParentClientService = async (
+  page: number,
+  perPage: number,
+  breedId?: string,
+) => {
   const skipCount = (page - 1) * perPage;
 
   // Создаем единый фильтр: только те родители, у которых есть хотя бы одна семья.
   // familyId у родителя — массив, поэтому проверяем наличие первого элемента:
   // пустой массив [] не равен null, и фильтр по { $ne: null } пропускал всех.
-  const filter = { "familyId.0": { $exists: true } };
+  const filter: Record<string, unknown> = { "familyId.0": { $exists: true } };
+
+  // Страница породы просит только своих родителей
+  if (breedId) {
+    filter.breed = breedId;
+  }
 
   // Запускаем оба запроса параллельно
   const [totalItems, items] = await Promise.all([
@@ -18,7 +38,8 @@ export const getParentClientService = async (page: number, perPage: number) => {
     ParentModel.find(filter) // Ищем только отфильтрованных
       .sort({ createdAt: -1 })
       .skip(skipCount)
-      .limit(perPage),
+      .limit(perPage)
+      .populate(FILTER_POPULATE),
   ]);
 
   const totalPages = Math.ceil(totalItems / perPage);
@@ -45,78 +66,25 @@ export const getKittensClientService = async (
   const skipCount = (page - 1) * perPage;
 
   // 1. Базовый фильтр: только котята, у которых железно есть семья
-  const matchStage: any = {
-    familyId: { $ne: null, $exists: true },
-  };
-  const validationPromises: Promise<void>[] = [];
+  const matchStage: any = { ...KITTEN_HAS_FAMILY };
+  // Цвет — только id; порода принимается и слагом (он стоит в URL клиента),
+  // и id. В документе котёнка лежит ObjectId, поэтому слаг переводим в id
   if (color) {
-    validationPromises.push(
-      (async () => {
-        const colorExists = await ColorModel.findOne({ name: color }).lean();
-        if (!colorExists) {
-          throw createHttpError(
-            400,
-            `Цвет "${color}" не существует в базе данных`,
-          );
-        }
-      })(),
-    );
+    await assertColorExists(color);
+    matchStage.color = new Types.ObjectId(color);
   }
 
   if (breed) {
-    validationPromises.push(
-      (async () => {
-        const breedExists = await BreedModel.findOne({ name: breed }).lean();
-        if (!breedExists) {
-          throw createHttpError(
-            400,
-            `Порода "${breed}" не существует в базе данных`,
-          );
-        }
-      })(),
-    );
-  }
-
-  if (validationPromises.length > 0) {
-    await Promise.all(validationPromises);
-  }
-
-  // Ждем завершения проверок. Если хоть одна упадет с ошибкой (throw), выполнение прервется
-  if (validationPromises.length > 0) {
-    await Promise.all(validationPromises);
-  }
-
-  // Если передан цвет, добавляем его в условия поиска
-  if (color) {
-    matchStage.color = color;
-  }
-
-  // Если передана порода, добавляем её в условия поиска
-  if (breed) {
-    matchStage.breed = breed;
+    matchStage.breed = new Types.ObjectId(await resolveBreedId(breed));
   }
 
   const result = await KittenModel.aggregate([
     // Применяем динамический фильтр на самом первом шаге для максимальной скорости!
     { $match: matchStage },
 
-    // 2. Подтягиваем данные о семье из коллекции 'families'
-    {
-      $lookup: {
-        from: "families",
-        localField: "familyId",
-        foreignField: "_id",
-        as: "familyData",
-      },
-    },
-
-    // 3. Распаковываем массив семьи
-    {
-      $unwind: {
-        path: "$familyData",
-        preserveNullAndEmptyArrays: false,
-      },
-    },
+    // 2-3. Подтягиваем семью и распаковываем её. Общие стадии: тем же куском
+    // правило видимости проверяется в остальных выборках
+    ...familyJoinStages,
 
     // 4. Сортируем: сначала по displayOrder семьи, затем по свежести котят
     {
@@ -133,6 +101,9 @@ export const getKittensClientService = async (
         items: [
           { $skip: skipCount },
           { $limit: perPage },
+
+          // Подставляем породу и цвет из справочников
+          ...filterLookupStages,
 
           // Очищаем временный объект семьи перед отправкой JSON
           {
@@ -162,18 +133,69 @@ export const getKittensClientService = async (
   };
 };
 
+/**
+ * Чтение по одной записи. Правило видимости здесь то же, что в списках выше:
+ * нет живой семьи — 404, а не страница. Иначе котёнок, снятый с семьи,
+ * остаётся открыт по старой ссылке, хотя из каталога уже исчез.
+ */
+const assertKittenVisible = async (familyId: unknown) => {
+  if (!(await hasExistingFamily(familyId))) {
+    throw createHttpError(404, "Kitten not found");
+  }
+};
+
+const assertParentVisible = async (familyIds: unknown) => {
+  if (!(await hasAnyExistingFamily(familyIds))) {
+    throw createHttpError(404, "Parent not found");
+  }
+};
+
 export const getKittenByIdClientService = async (id: string) => {
-  const kitten = await KittenModel.findById(id).lean();
+  const kitten = await KittenModel.findById(id)
+    .populate(FILTER_POPULATE)
+    .lean();
   if (!kitten) {
     throw createHttpError(404, "Kitten not found");
   }
+  await assertKittenVisible(kitten.familyId);
   return kitten;
 };
 
 export const getParentByIdClientService = async (id: string) => {
-  const parent = await ParentModel.findById(id).lean();
+  const parent = await ParentModel.findById(id)
+    .populate(FILTER_POPULATE)
+    .lean();
   if (!parent) {
     throw createHttpError(404, "Parent not found");
   }
+  await assertParentVisible(parent.familyId);
+  return parent;
+};
+
+/**
+ * Котёнок по слагу из URL клиента. Отдельная выборка, а не поиск в списке:
+ * страница котёнка открывается по прямой ссылке, без каталога.
+ */
+export const getKittenBySlugClientService = async (slug: string) => {
+  const kitten = await KittenModel.findOne({ slug: slug.trim().toLowerCase() })
+    .populate(FILTER_POPULATE)
+    .lean();
+
+  if (!kitten) {
+    throw createHttpError(404, "Kitten not found");
+  }
+  await assertKittenVisible(kitten.familyId);
+  return kitten;
+};
+
+export const getParentBySlugClientService = async (slug: string) => {
+  const parent = await ParentModel.findOne({ slug: slug.trim().toLowerCase() })
+    .populate(FILTER_POPULATE)
+    .lean();
+
+  if (!parent) {
+    throw createHttpError(404, "Parent not found");
+  }
+  await assertParentVisible(parent.familyId);
   return parent;
 };

@@ -35,9 +35,9 @@ const familySchema = new Schema(
     displayOrder: {
       type: Number,
       default: 0,
-      description: "Порядок отображения семьи в UI",
+      
     },
-    breed: { type: String, required: true },
+    breed: { type: Schema.Types.ObjectId, ref: "Breed", required: true },
   },
   {
     timestamps: true,

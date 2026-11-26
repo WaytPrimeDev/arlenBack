@@ -16,6 +16,8 @@ import createHttpError from "http-errors";
 import { z } from "zod";
 import { assertImageCount, removeTempFiles } from "../utils/images";
 import {
+  createKittenSchema,
+  createParentSchema,
   updateKittenSchema,
   updateParentSchema,
 } from "../validation/catSchemas";
@@ -42,7 +44,13 @@ export const addParentKittenController = async (
   if (!Array.isArray(files)) throw createHttpError(400, "Photos are required");
   assertImageCount(files.length);
 
-  const parent = await addParentKittenService(request.body, files);
+  const parsed = createParentSchema.safeParse(request.body);
+  if (!parsed.success) {
+    await removeTempFiles(files);
+    throw createHttpError(400, z.prettifyError(parsed.error));
+  }
+
+  const parent = await addParentKittenService(parsed.data, files);
   res.json({
     status: 200,
     data: parent,
@@ -56,20 +64,26 @@ export const addKittenController = async (
   res: Response,
 ): Promise<void> => {
   const files = req.files;
-  const parentId = {
-    mom: req.body.mom?.toString() || null,
-    dad: req.body.dad?.toString() || null,
-  };
-  const price = {
-    breeding: req.body.breeding || null,
-    pet: req.body.pet || null,
-  };
 
   if (!Array.isArray(files)) throw createHttpError(400, "Photos are required");
   assertImageCount(files.length);
 
+  // Схема разбирает и плоские поля формы (mom/dad, breeding/pet), и ссылку на
+  // YouTube, и выбрасывает всё, чего в ней нет
+  const parsed = createKittenSchema.safeParse(req.body);
+  if (!parsed.success) {
+    await removeTempFiles(files);
+    throw createHttpError(400, z.prettifyError(parsed.error));
+  }
+
+  const { mom, dad, breeding, pet, ...fields } = parsed.data;
+
   const kitten = await addKittenService(
-    { ...req.body, price, parentId },
+    {
+      ...fields,
+      parentId: { mom: mom ?? null, dad: dad ?? null },
+      price: { breeding: breeding || null, pet: pet || null },
+    },
     files,
   );
 
@@ -99,7 +113,7 @@ export const getParentByIdController = async (req: Request, res: Response) => {
 };
 
 export const getKittensController = async (req: Request, res: Response) => {
-  const { page = 1, perPage = 20 } = parsePaginationParams(
+  const { page, perPage } = parsePaginationParams(
     req.query.page as string,
     req.query.perPage as string,
   );
@@ -145,6 +159,10 @@ export const deleteKittenController = async (
   res.json({
     status: 200,
     message: result.message,
+    telegram: result.telegram,
+    // Семья удаляется вместе с последним котёнком — админка читает это поле
+    // вместо второго запроса DELETE /families/:id
+    family: result.family,
   });
 };
 

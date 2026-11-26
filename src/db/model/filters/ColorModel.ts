@@ -1,11 +1,9 @@
 import { model, Schema } from "mongoose";
+import { nameFields } from "./nameFields";
 
 const colorSchema = new Schema(
   {
-    name: {
-      type: String,
-      required: true,
-    },
+    ...nameFields,
   },
   {
     timestamps: true,
